@@ -10,7 +10,7 @@ https://pdi-portal-vwjcdgy22a-uc.a.run.app/
 
 Ciudadano: `ciudadano@demo.pdi.cl` / `Ciudadano2026!`. Funcionario: `funcionario@demo.pdi.cl` / `Funcionario2026!`. Administrador: `admin@demo.pdi.cl` / `Admin2026!`.
 
-El tótem está en `/totem`. GEPOL y Registro Civil se simulan en `/simuladores/gepol` y `/simuladores/registro-civil`. No son servicios oficiales ni usan ClaveÚnica real.
+El tótem está en `/totem`. GEPOL y Registro Civil se simulan en `/simuladores/gepol` y `/simuladores/registro-civil`. No son servicios oficiales ni usan ClaveÚnica real. El acceso «ClaveÚnica · Demo» usa una identidad ficticia; el chatbot funciona por defecto en modo guiado local sin créditos de IA.
 
 ## Ejecutar localmente
 
@@ -47,7 +47,7 @@ La primera ejecución crea datos sintéticos. En local persisten en `data/portal
 node tests/frontend_smoke.cjs
 ```
 
-Las pruebas usan datos temporales aislados. No ejecutarlas sobre la base cloud del portal: el modo PostgreSQL exige una base aislada con prefijo `pdi_validation_`. Se comprobaron 50 pruebas Python; las pruebas de ClaveÚnica sustituyen las llamadas al proveedor y no autentican personas reales.
+Las pruebas usan datos temporales aislados. No ejecutarlas sobre la base cloud del portal: el modo PostgreSQL exige una base aislada con prefijo `pdi_validation_`. Se comprobaron 56 pruebas Python; las pruebas de ClaveÚnica sustituyen las llamadas al proveedor y no autentican personas reales.
 
 ## Infraestructura y secretos
 

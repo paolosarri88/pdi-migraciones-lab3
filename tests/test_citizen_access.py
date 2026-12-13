@@ -83,3 +83,20 @@ class CitizenAccessTests(unittest.TestCase):
                     response=c.get('/auth/claveunica/callback'+query,base_url='https://portal.example.test')
                     self.assertEqual(response.status_code,302 if case=='cancel' else 502 if case=='provider' else 400)
                     if case!='provider':provider.assert_not_called()
+
+    def test_simulated_identity_and_logout(self):
+        with patch.dict(os.environ,{'CU_DEMO_ENABLED':'1','CU_ENV':'disabled'}):
+            c=base.portal.app.test_client();csrf=c.get('/api/bootstrap').json['csrf']
+            self.assertTrue(c.get('/api/auth/claveunica/status').json['demo_available'])
+            self.assertEqual(c.post('/api/auth/claveunica/demo',json={}).status_code,403)
+            r=c.post('/api/auth/claveunica/demo',json={'next':'/nueva?tipo=viajes','role':'admin','name':'Impostor'},headers={'X-CSRF-Token':csrf})
+            self.assertEqual(r.status_code,200);self.assertTrue(r.json['simulated']);self.assertEqual(r.json['user']['role'],'citizen');self.assertEqual(r.json['user']['name'],'Ana Ciudadana Demo');self.assertIn('/completar-perfil',r.json['next'])
+            uid=r.json['user']['id'];csrf=r.json['csrf']
+            self.assertEqual(c.post('/api/auth/claveunica/demo',json={},headers={'X-CSRF-Token':csrf}).status_code,409)
+            out=c.post('/api/logout',json={},headers={'X-CSRF-Token':csrf});self.assertFalse(out.json.get('redirect'))
+            with patch.dict(os.environ,{'CU_ENV':'production'}):
+                self.assertFalse(c.get('/api/auth/claveunica/status').json['demo_available'])
+                csrf=c.get('/api/bootstrap').json['csrf']
+                self.assertEqual(c.post('/api/auth/claveunica/demo',json={},headers={'X-CSRF-Token':csrf}).status_code,404)
+            with base.portal.app.test_request_context():
+                base.portal.db().execute('DELETE FROM users WHERE id=?',(uid,));base.portal.db().commit()

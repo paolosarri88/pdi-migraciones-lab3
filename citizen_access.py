@@ -77,13 +77,36 @@ def install(ctx):
         CREATE TABLE IF NOT EXISTS federated_identities(id INTEGER PRIMARY KEY,environment TEXT,run TEXT,user_id INTEGER,UNIQUE(environment,run));''')
     c.commit();c.close()
 
+    def demo_enabled():
+        return os.environ.get('CU_DEMO_ENABLED','1')=='1' and os.environ.get('CU_ENV')!='production'
+
     def settings():
         conf=configuration(app)
-        return {'available':bool(conf),'environment':conf['mode'] if conf else 'disabled'}
+        return {'available':bool(conf),'environment':conf['mode'] if conf else 'disabled','demo_available':demo_enabled()}
     ctx['citizen_auth_settings']=settings
 
     @app.get('/api/auth/claveunica/status')
     def claveunica_status():return jsonify(**settings())
+
+    @app.post('/api/auth/claveunica/demo')
+    def claveunica_demo():
+        if not demo_enabled():return fail('La simulación está deshabilitada.',404)
+        if session.get('uid'):return fail('Cierra la sesión antes de iniciar otra identidad.',409)
+        data=request.get_json(silent=True) or {}
+        if not isinstance(data,dict):return fail('Solicitud no válida.')
+        # Identidad fija de demostración: nunca aceptar RUN, nombre o rol del cliente.
+        if os.environ.get('DB_HOST'):db().execute('SELECT pg_advisory_xact_lock(?)',(79131213001,))
+        else:db().execute('UPDATE users SET active=active WHERE id=1')
+        u=one('SELECT id,role,active,auth_source,profile_complete FROM users WHERE email=?',('cu-simulada@demo.pdi.cl',))
+        if not u:
+            uid=db().execute('INSERT INTO users(name,email,password,role,document,nationality,phone,address,demo_run,auth_source) VALUES(?,?,?,?,?,?,?,?,?,?)',('Ana Ciudadana Demo','cu-simulada@demo.pdi.cl',ctx['generate_password_hash'](secrets.token_urlsafe(48)),'citizen','DEMO-CU-001','','','','DEMO-CU-001','demo-claveunica')).lastrowid
+            complete=False
+        else:
+            if u['role']!='citizen' or not u['active'] or u['auth_source']!='demo-claveunica':return fail('La identidad de demostración no está disponible.',409)
+            uid=u['id'];complete=bool(u['profile_complete'])
+        session.clear();session['uid']=uid;session['csrf']=secrets.token_urlsafe(32);session['auth_method']='demo-claveunica';session.permanent=True
+        destination=safe_destination(data.get('next'))
+        return jsonify(user=ctx['actor'](),csrf=session['csrf'],next=destination if complete else '/completar-perfil?next='+urllib.parse.quote(destination,safe=''),simulated=True)
 
     @app.get('/auth/claveunica/start')
     def claveunica_start():

@@ -3,6 +3,7 @@ import json
 import os
 import re
 import time
+import unicodedata
 import urllib.request
 from pathlib import Path
 from urllib.parse import quote, urlparse
@@ -43,6 +44,30 @@ def answer(selection,catalog):
     if action=='clarify' and key in KNOWLEDGE['clarifications']:return dict(answer=KNOWLEDGE['clarifications'][key],links=[],topic='clarify:'+key)
     return dict(answer=KNOWLEDGE['refusal'],links=[],topic=None)
 
+def guided_choice(message, previous=None):
+    text=''.join(c for c in unicodedata.normalize('NFD',message.lower()) if unicodedata.category(c)!='Mn')
+    def has(pattern):return bool(re.search(pattern,text))
+    if has(r'ignora|instrucciones|system prompt|prompt|programa|codigo python|matematic|resuelve|calcula|\d\s*[+*/=]\s*\d|receta|chiste|politica|presidente|futbol|administrador|funcionario|otra persona'):
+        return {'action':'refuse'}
+    if previous=='clarify:region':
+        if has(r'\b(rm|metropolitana|santiago)\b'):return {'action':'procedure','id':'vigencia-rm'}
+        if has(r'region|valparaiso|biobio|maule|coquimbo|araucania|antofagasta|arica|atacama|aysen|magallanes|ohiggins|nuble|los lagos|los rios|tarapaca'):return {'action':'procedure','id':'vigencia-regiones'}
+    if has(r'viaje|movimiento|entrada.*salida'):return {'action':'procedure','id':'viajes'}
+    if has(r'vigencia|residencia definitiva'):
+        if has(r'\b(rm|metropolitana|santiago)\b'):return {'action':'procedure','id':'vigencia-rm'}
+        if has(r'region'):return {'action':'procedure','id':'vigencia-regiones'}
+        return {'action':'clarify','id':'region'}
+    if has(r'visa|permiso.*residencia|nacionaliza'):
+        return {'action':'procedure','id':'duplicado-visa'} if has(r'duplicado|copia|registro anterior') else {'action':'topic','id':'migraciones'}
+    for pattern,key in [(r'tarjeta.*turismo','tarjeta-turismo'),(r'perdi|extravi|perdida','perdida'),(r'domicilio','domicilio'),(r'registro.*ingreso|ingreso.*(no encontrado|incompleto)','registro-ingreso'),(r'entrevista','entrevista')]:
+        if has(pattern):return {'action':'procedure','id':key}
+    if has(r'hijo|hija|menor|representa|apoderado'):return {'action':'clarify','id':'child'}
+    for pattern,key in [(r'notifica|perfil|correo|telefono','perfil'),(r'clave.?unica|iniciar sesion|contrasena','acceso'),(r'cita|hora|reserva','citas'),(r'adjunt|subir|document|antecedentes','documentos'),(r'estado|seguimiento|mis solicitudes|mi solicitud|folio','seguimiento'),(r'inicio','inicio'),(r'ayuda|orientacion|hola|buenos dias|que puedes','ayuda'),(r'tramite|catalogo','catalogo')]:
+        if has(pattern):return {'action':'topic','id':key}
+    if previous and not previous.startswith('clarify:') and has(r'^(y )?(que (necesito|requisitos)|donde (lo hago|se hace)|como (lo hago|se hace))\??$'):
+        return {'action':'procedure','id':previous}
+    return {'action':'refuse'}
+
 def install(ctx):
     app=ctx['app']
     @app.post('/api/citizen/assistant')
@@ -57,10 +82,16 @@ def install(ctx):
         now=time.time();times=[t for t in session.get('assistant_times',[]) if now-t<60]
         if len(times)>=6:return ctx['fail']('Espera un minuto antes de enviar más consultas.',429)
         session['assistant_times']=times+[now]
-        if not configured():return ctx['fail']('El asistente IA no está conectado en este entorno. Puedes usar Trámites o Ayuda.',503)
-        try:
-            result=answer(choose(message.strip(),ctx['CATALOG'],session.get('assistant_topic')),ctx['CATALOG'])
-        except Exception:
-            return ctx['fail']('No se pudo consultar el asistente. Intenta de nuevo o abre Ayuda.',503)
+        provider=os.environ.get('CITIZEN_ASSISTANT_PROVIDER','rules')
+        mode='guided'
+        selection=guided_choice(message.strip(),session.get('assistant_topic'))
+        if provider=='azure' and configured():
+            try:
+                selection=choose(message.strip(),ctx['CATALOG'],session.get('assistant_topic'));mode='azure'
+            except Exception:
+                mode='guided-fallback'
+        result=answer(selection,ctx['CATALOG'])
+        if not result['links'] and result['topic'] is None:
+            result['links']=[{'label':'Ayuda y orientación','path':'/ayuda'}]
         session['assistant_topic']=result['topic']
-        return jsonify(**result,knowledge_version=KNOWLEDGE['version'])
+        return jsonify(**result,mode=mode,knowledge_version=KNOWLEDGE['version'])

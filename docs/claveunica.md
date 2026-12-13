@@ -50,3 +50,9 @@ Los ciudadanos con perfil pendiente ven tres pasos después del login: ingreso r
 5. Ingresar como funcionario/admin: no pide el perfil ciudadano y conserva permisos.
 6. Ejecutar `python -m unittest discover -s tests -q`: cubre estado incorrecto, vencimiento, cancelación, fallo de proveedor, replay, reutilización de identidad, configuración incompleta, CSRF y contacto.
 7. Solo con credenciales oficiales: probar ida y retorno en sandbox con una identidad de prueba autorizada. Marcar esta verificación como pendiente hasta contar con evidencia real.
+
+## Recorrido simulado habilitado para la demo
+
+El botón «Ingresar con ClaveÚnica · Demo» abre `/claveunica-demo`, explica que es una simulación y utiliza exclusivamente la identidad fija Ana Ciudadana Demo, identificador `DEMO-CU-001`. No pide RUN ni contraseña real ni copia la página oficial. Al continuar, un POST con CSRF crea o reutiliza un perfil ciudadano interno y regresa al perfil o trámite elegido. El servidor ignora nombres, roles e identificadores proporcionados por el cliente. No hay llamadas al proveedor ni cierre de sesión en ClaveÚnica oficial.
+
+Puede deshabilitarse con `CU_DEMO_ENABLED=0`; siempre se deshabilita cuando `CU_ENV=production`. No confundir este recorrido con pruebas sandbox del servicio oficial ni con autenticación real. Los datos del perfil se ofrecen primero, con «Guardar y continuar» y una alternativa «Continuar al portal», sin impedir navegar por las demás secciones. La demo muestra avisos dentro del portal y no envía correos ni WhatsApp.
