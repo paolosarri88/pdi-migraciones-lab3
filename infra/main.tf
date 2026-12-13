@@ -247,6 +247,31 @@ resource "google_cloud_run_v2_service" "portal" {
         value = "1"
       }
       dynamic "env" {
+        for_each = var.claveunica_environment != "disabled" ? {
+          CU_ENV                 = var.claveunica_environment
+          CU_CLIENT_ID           = var.claveunica_client_id
+          CU_REDIRECT_URI        = var.claveunica_redirect_uri
+          CU_LOGOUT_URI          = var.claveunica_logout_uri
+          CU_PRODUCTION_APPROVED = var.claveunica_production_approved ? "1" : "0"
+        } : {}
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
+      dynamic "env" {
+        for_each = var.claveunica_environment != "disabled" && var.claveunica_client_secret_name != "" ? [var.claveunica_client_secret_name] : []
+        content {
+          name = "CU_CLIENT_SECRET"
+          value_source {
+            secret_key_ref {
+              secret  = env.value
+              version = var.claveunica_client_secret_version
+            }
+          }
+        }
+      }
+      dynamic "env" {
         for_each = var.azure_openai_endpoint != "" ? {
           AZURE_OPENAI_ENDPOINT   = var.azure_openai_endpoint
           AZURE_OPENAI_DEPLOYMENT = var.azure_openai_deployment
@@ -271,7 +296,7 @@ resource "google_cloud_run_v2_service" "portal" {
       }
     }
   }
-  depends_on = [google_secret_manager_secret_iam_member.foundry, google_project_iam_member.sql_client, google_storage_bucket_iam_member.documents, google_secret_manager_secret_iam_member.database, google_secret_manager_secret_iam_member.session]
+  depends_on = [google_secret_manager_secret_iam_member.claveunica, google_secret_manager_secret_iam_member.foundry, google_project_iam_member.sql_client, google_storage_bucket_iam_member.documents, google_secret_manager_secret_iam_member.database, google_secret_manager_secret_iam_member.session]
 }
 resource "google_cloud_run_v2_service_iam_member" "public" {
   count    = var.deploy_app ? 1 : 0
@@ -334,4 +359,44 @@ resource "google_secret_manager_secret_iam_member" "foundry" {
 variable "azure_openai_key_version" {
   type    = string
   default = "latest"
+}
+
+# Optional institution-approved ClaveUnica integration. Secret value is never in Terraform.
+variable "claveunica_environment" {
+  type    = string
+  default = "disabled"
+  validation {
+    condition     = contains(["disabled", "sandbox", "qa", "production"], var.claveunica_environment)
+    error_message = "Use disabled, sandbox, qa or production."
+  }
+}
+variable "claveunica_client_id" {
+  type    = string
+  default = ""
+}
+variable "claveunica_redirect_uri" {
+  type    = string
+  default = ""
+}
+variable "claveunica_logout_uri" {
+  type    = string
+  default = ""
+}
+variable "claveunica_client_secret_name" {
+  type    = string
+  default = ""
+}
+variable "claveunica_client_secret_version" {
+  type    = string
+  default = "latest"
+}
+variable "claveunica_production_approved" {
+  type    = bool
+  default = false
+}
+resource "google_secret_manager_secret_iam_member" "claveunica" {
+  count     = var.claveunica_environment != "disabled" && var.claveunica_client_secret_name != "" ? 1 : 0
+  secret_id = var.claveunica_client_secret_name
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.app.email}"
 }

@@ -1,3 +1,11 @@
 project_id      = "TU-PROYECTO-GCP"
 billing_account = "TU-CUENTA-DE-FACTURACION"
 region          = "us-central1"
+
+# Optional, only after institutional authorization; never put the secret value here.
+claveunica_environment = "disabled"
+# claveunica_client_id = "ID-ENTREGADO-POR-LA-INSTITUCION"
+# claveunica_redirect_uri = "https://DOMINIO-APROBADO/auth/claveunica/callback"
+# claveunica_logout_uri = "https://DOMINIO-APROBADO/login"
+# claveunica_client_secret_name = "NOMBRE-DEL-SECRETO-EXISTENTE"
+# claveunica_production_approved = false

@@ -163,6 +163,9 @@ def after(resp):
     resp.headers['Referrer-Policy']='same-origin'
     resp.headers['X-Frame-Options']='SAMEORIGIN'
     if request.path.startswith('/api/'):resp.headers['Cache-Control']='no-store'
+    if request.path.startswith('/auth/'):
+        resp.headers['Cache-Control']='no-store'
+        resp.headers['Referrer-Policy']='no-referrer'
     return resp
 
 @app.teardown_appcontext
@@ -195,10 +198,19 @@ def login():
     u=one('SELECT * FROM users WHERE (email=? OR demo_run=?) AND active=1',(email,identifier))
     if not u or not check_password_hash(u['password'],str(data.get('password',''))):attempts[ip].append(time.time());return fail('RUN/correo o clave de demostración incorrectos.',401)
     session.clear();session['uid']=u['id'];session['csrf']=secrets.token_urlsafe(32);session.permanent=True
-    return jsonify(user=actor(),csrf=session['csrf'])
+    from citizen_access import safe_destination
+    destination='/administracion' if u['role']=='admin' else '/bandeja' if u['role']=='staff' else safe_destination(data.get('next'))
+    if u['role']=='citizen' and not u['profile_complete']:
+        from urllib.parse import quote
+        destination='/completar-perfil?next='+quote(destination,safe='')
+    return jsonify(user=actor(),csrf=session['csrf'],next=destination)
 
 @app.post('/api/logout')
-def logout():session.clear();return jsonify(ok=True)
+def logout():
+    from citizen_access import LOGOUT
+    from urllib.parse import urlencode
+    target=LOGOUT+'?'+urlencode({'redirect':session['cu_logout']}) if session.get('auth_method')=='claveunica' and session.get('cu_logout') else None
+    session.clear();return jsonify(ok=True,redirect=target)
 
 @app.get('/api/requests')
 @auth()
@@ -537,4 +549,6 @@ from portal_v7 import install as install_v7
 install_v7(globals())
 from admin_metrics import install as install_admin_metrics
 install_admin_metrics(globals())
+from citizen_access import install as install_citizen_access
+install_citizen_access(globals())
 if __name__=='__main__':app.run(host=os.environ.get('HOST','127.0.0.1'),port=int(os.environ.get('PORT','8080')),debug=False)
