@@ -553,4 +553,6 @@ from citizen_access import install as install_citizen_access
 install_citizen_access(globals())
 from citizen_assistant import install as install_citizen_assistant
 install_citizen_assistant(globals())
+from support import install as install_support
+install_support(globals())
 if __name__=='__main__':app.run(host=os.environ.get('HOST','127.0.0.1'),port=int(os.environ.get('PORT','8080')),debug=False)
