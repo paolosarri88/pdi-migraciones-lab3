@@ -1,7 +1,7 @@
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
 const listeners={};
 const context=vm.createContext({console,URLSearchParams,Intl,Date,FormData,location:{pathname:'/bandeja',search:''},history:{},document:{addEventListener(){},querySelector(){return null},querySelectorAll(){return[]}},window:{addEventListener(name,handler){listeners[name]=handler;}},setInterval(){},setTimeout(){},clearTimeout(){},localStorage:{}});
-for(const file of ['app.js','enhancements.js','portal-v4.js','portal-v5.js','portal-v6.js','portal-v7.js','citizen-access.js'])vm.runInContext(fs.readFileSync('static/'+file,'utf8'),context,{filename:file});
+for(const file of ['app.js','enhancements.js','portal-v4.js','portal-v5.js','portal-v6.js','portal-v7.js','citizen-access.js','citizen-assistant.js'])vm.runInContext(fs.readFileSync('static/'+file,'utf8'),context,{filename:file});
 vm.runInContext(`user={id:2,role:'staff',name:'Funcionario'};boot={catalog:[{id:'x',name:'Trámite'}]};workloadV6={waiting:3,online:12,active:null};`,context);
 assert.equal(vm.runInContext(`humanTone('Cerrada')`,context),'rejected');
 const side=vm.runInContext('sidebar()',context);assert(side.indexOf('Fila presencial')<side.indexOf('Bandeja de solicitudes'));assert(side.includes('data-count="waiting">3'));assert(side.includes('data-count="online">12'));

@@ -551,4 +551,6 @@ from admin_metrics import install as install_admin_metrics
 install_admin_metrics(globals())
 from citizen_access import install as install_citizen_access
 install_citizen_access(globals())
+from citizen_assistant import install as install_citizen_assistant
+install_citizen_assistant(globals())
 if __name__=='__main__':app.run(host=os.environ.get('HOST','127.0.0.1'),port=int(os.environ.get('PORT','8080')),debug=False)

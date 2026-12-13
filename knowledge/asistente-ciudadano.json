@@ -1,0 +1,18 @@
+{
+  "version": "2026-12-13",
+  "scope": "Guía del prototipo académico; los requisitos se obtienen del catálogo vigente de app.py, no constituyen validación institucional.",
+  "topics": [
+    {"id":"inicio","label":"Ir a mi inicio","path":"/inicio","answer":"En Inicio puedes ver tus solicitudes recientes, avisos y próxima atención."},
+    {"id":"catalogo","label":"Ver trámites disponibles","path":"/tramites","answer":"El catálogo muestra los trámites disponibles y permite iniciar una solicitud. Para identificar el adecuado, dime qué necesitas obtener o resolver."},
+    {"id":"seguimiento","label":"Ver mis solicitudes","path":"/solicitudes","answer":"En Mis solicitudes puedes abrir tu expediente, consultar su estado, revisar observaciones y entregar antecedentes solicitados. Solo se muestran tus solicitudes."},
+    {"id":"documentos","label":"Abrir mis expedientes","path":"/solicitudes","answer":"Para adjuntar o corregir documentos abre la solicitud correspondiente en Mis solicitudes y revisa sus requisitos y observaciones. Un archivo adjunto no acredita por sí solo su autenticidad."},
+    {"id":"citas","label":"Ver mis citas","path":"/citas","answer":"En Mis citas puedes consultar las atenciones asociadas a tus solicitudes. Para iniciar una atención, elige primero el trámite en el catálogo; una reserva no sustituye su revisión."},
+    {"id":"perfil","label":"Completar mi perfil","path":"/completar-perfil","answer":"En Completar tu perfil puedes guardar correo y teléfono. Si lo pospones, se vuelve a solicitar al iniciar sesión. Los avisos del portal están disponibles; correo y WhatsApp aún no envían mensajes."},
+    {"id":"acceso","label":"Ver ayuda de acceso","path":"/ayuda","answer":"El portal usa cuentas de demostración. El acceso ClaveÚnica está preparado pero pendiente de habilitación institucional. La contraseña real se introduce únicamente en el proveedor oficial, nunca en este chat."},
+    {"id":"menores","label":"Consultar orientación migratoria","path":"/nueva?tipo=orientacion","answer":"El flujo de representación de menores todavía está pendiente en esta demo. Hay que distinguir representante y beneficiario y validar la representación según el procedimiento. No inicies una solicitud a tu nombre como si fuera del menor. ¿Qué necesita obtener o resolver tu hijo?"},
+    {"id":"migraciones","label":"Servicio Nacional de Migraciones","path":"https://serviciomigraciones.cl/","answer":"Los permisos de residencia, nuevas visas y nacionalización no se tramitan en este prototipo. Consulta el Servicio Nacional de Migraciones para los requisitos oficiales de tu caso. Un duplicado del registro de visa es un trámite diferente."},
+    {"id":"ayuda","label":"Abrir ayuda del portal","path":"/ayuda","answer":"Puedo ayudarte a identificar trámites de este portal, explicar sus requisitos y llevarte a solicitudes, documentos, citas y perfil. Dime qué necesitas hacer; no compartas contraseñas, RUN ni documentos personales en el chat."}
+  ],
+  "clarifications": {"need":"¿Qué necesitas obtener o resolver: acreditar viajes, recuperar un documento, revisar un ingreso o consultar residencia?", "region":"¿La vigencia de residencia definitiva corresponde a la Región Metropolitana o a otra región?", "child":"¿Qué necesita tu hijo: acreditar viajes, recuperar un registro o solicitar un permiso de residencia? El flujo para actuar en representación de un menor aún no está implementado en esta demo."},
+  "refusal":"Solo puedo orientarte sobre los trámites y el uso del portal ciudadano. Dime qué trámite necesitas o qué sección buscas."
+}
