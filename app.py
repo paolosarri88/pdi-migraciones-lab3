@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from functools import wraps
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from flask import Flask, g, jsonify, request, session, send_file, send_from_directory
+from flask import Flask, g, jsonify, redirect, request, session, send_file, send_from_directory
 from document_rules import help_for_catalog
 from document_ai import inspect_document, enabled as document_ai_enabled, configured as document_ai_configured, RULE_VERSION as DOCUMENT_AI_RULE_VERSION
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -531,6 +531,9 @@ def update_profile():
 def health():return jsonify(status='ok',mode='academic-demo')
 
 @app.get('/')
+def entrypoint():
+    return redirect('/tramites')
+
 @app.get('/<path:path>')
 def frontend(path=''):
     if path.startswith('api/'):return fail('Recurso no encontrado.',404)
