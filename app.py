@@ -190,13 +190,10 @@ def login():
     data=request.get_json(silent=True) or {};email=str(data.get('email','')).strip().lower();ip=request.remote_addr
     attempts[ip]=[t for t in attempts.get(ip,[]) if time.time()-t<60]
     if len(attempts[ip])>=12:return fail('Demasiados intentos. Espera un minuto.',429)
-    access=data.get('access')
     if '@' not in email and not re.fullmatch(r'\d{7,8}-[0-9kK]',email):return fail('Formato de RUN: 12345678-9, sin puntos y con guion.',400)
-    if access=='staff' and '@' not in email:return fail('Ingresa tu correo corporativo.',400)
     identifier=''.join(ch for ch in email.upper() if ch.isalnum())
     u=one('SELECT * FROM users WHERE (email=? OR demo_run=?) AND active=1',(email,identifier))
     if not u or not check_password_hash(u['password'],str(data.get('password',''))):attempts[ip].append(time.time());return fail('RUN/correo o clave de demostración incorrectos.',401)
-    if access=='staff' and u['role']=='citizen' or access=='citizen' and u['role']!='citizen':return fail('Esta cuenta debe ingresar desde el acceso correspondiente.',403)
     session.clear();session['uid']=u['id'];session['csrf']=secrets.token_urlsafe(32);session.permanent=True
     return jsonify(user=actor(),csrf=session['csrf'])
 

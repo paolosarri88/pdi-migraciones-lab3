@@ -15,6 +15,20 @@ portal=importlib.util.module_from_spec(spec);spec.loader.exec_module(portal)
 portal.app.config['TESTING']=True
 
 class PortalTests(unittest.TestCase):
+    def test_unified_login_uses_account_role(self):
+        for email,password,role,legacy_access in (
+            ('ciudadano@demo.pdi.cl','Ciudadano2026!','citizen','staff'),
+            ('funcionario@demo.pdi.cl','Funcionario2026!','staff','citizen'),
+            ('admin@demo.pdi.cl','Admin2026!','admin','citizen'),
+        ):
+            with self.subTest(role=role):
+                client=portal.app.test_client()
+                csrf=client.get('/api/bootstrap').json['csrf']
+                result=client.post('/api/login',json={'email':email,'password':password,'access':legacy_access,'role':'admin'},headers={'X-CSRF-Token':csrf})
+                self.assertEqual(result.status_code,200)
+                self.assertEqual(result.json['user']['role'],role)
+                self.assertEqual(client.get('/api/admin').status_code,200 if role=='admin' else 403)
+
     def login(self,email='ciudadano@demo.pdi.cl',password='Ciudadano2026!'):
         c=portal.app.test_client();csrf=c.get('/api/bootstrap').json['csrf']
         r=c.post('/api/login',json={'email':email,'password':password},headers={'X-CSRF-Token':csrf})

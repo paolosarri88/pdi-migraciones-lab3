@@ -59,4 +59,4 @@ La agregación consulta las tablas existentes y agrupa en memoria sin consultas 
 
 Ejecutar `python -m unittest discover -s tests -q` en un entorno aislado. Nunca apuntar la suite a la base de producción. Incluye casos de tiempos conocidos, percentiles, zona horaria, datos ausentes, filtros, incertidumbre del indicador digital, permisos, CSRF, presencia/cierre de sesión, propiedad de atención e idempotencia del inicio. La suite existente verifica los demás flujos.
 
-Prueba manual local: iniciar sesión desde **Ingreso funcionarios** con administrador, abrir **Administración**, aplicar canal/sede/fechas, comprobar CSV y presencia de otra sesión, recorrer llamado → inicio → fin y actualizar métricas. Cuentas y documentos siguen siendo de demostración.
+Prueba manual local: iniciar sesión en `/login` con administrador (abre directamente Administración), aplicar canal/sede/fechas, comprobar CSV y presencia de otra sesión, recorrer llamado → inicio → fin y actualizar métricas. Ciudadano, funcionario y administrador comparten el formulario; el destino depende del rol de la cuenta autenticada. Cuentas y documentos siguen siendo de demostración.

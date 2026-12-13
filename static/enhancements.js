@@ -12,7 +12,7 @@ let activeCase=null;
 const baseApi=api;
 api=async function(path,method='GET',body){const data=await baseApi(path,method,body);if(method==='GET'&&/^\/api\/requests\/\d+$/.test(path))activeCase=data;return data;};
 const baseHeader=header;
-header=function(kiosk=false){let h=baseHeader(kiosk);if(!user&&!kiosk)h=h.replace('>Ingresar</a>','>Iniciar sesión</a>').replace('href="/login" data-link class=""','href="/login" data-link class="citizen-login"').replace('</nav>',`${link('/login?acceso=funcionarios','Ingreso funcionarios')}</nav>`);return h;};
+header=function(kiosk=false){let h=baseHeader(kiosk);if(!user&&!kiosk)h=h.replace('>Ingresar</a>','>Iniciar sesión</a>').replace('href="/login" data-link class=""','href="/login" data-link class="citizen-login"');return h;};
 const baseShell=shell;
 shell=function(content,options={}){baseShell(content,options);decorate();};
 function decorate(){

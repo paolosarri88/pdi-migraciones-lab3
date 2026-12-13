@@ -142,7 +142,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertRegex(run,r'^\d{8}-[0-9K]$')
         for invalid in ('000000019','00.000.001-9'):
             self.assertEqual(c.post('/api/login',json={'email':invalid,'password':'Ciudadano2026!'},headers=h).status_code,400)
-        self.assertEqual(c.post('/api/login',json={'email':run,'password':'MiClaveNueva2026!','access':'staff'},headers=h).status_code,400)
+        self.assertEqual(c.post('/api/login',json={'email':run,'password':'MiClaveNueva2026!','access':'staff'},headers=h).json['user']['role'],'citizen')
+        h={'X-CSRF-Token':c.get('/api/bootstrap').json['csrf']}
         good=c.post('/api/login',json={'email':run,'password':'MiClaveNueva2026!','access':'citizen'},headers=h)
         self.assertEqual(good.status_code,200);self.assertEqual(good.json['user']['role'],'citizen')
         self.assertEqual(c.get('/api/workboard').status_code,403)
