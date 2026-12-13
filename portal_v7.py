@@ -198,6 +198,7 @@ def install(ctx):
         a=one('SELECT * FROM appointments WHERE id=?',(aid,))
         if not a:return fail('Recepción no encontrada.',404)
         capture=one('SELECT c.id,c.id_name,c.id_mime,c.created,v.ticket FROM reception_captures c JOIN visits v ON v.id=c.visit_id WHERE v.appointment_id=?',(aid,))
+        a['service_started_at']=(one('SELECT service_started_at FROM visits WHERE appointment_id=?',(aid,)) or {}).get('service_started_at')
         return jsonify(attention=a,capture=capture)
     @app.post('/api/receptions/<int:aid>/link-person')
     @auth(staff=True)

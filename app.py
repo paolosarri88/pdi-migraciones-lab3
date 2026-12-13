@@ -538,4 +538,6 @@ from portal_v6 import install as install_v6
 install_v6(globals())
 from portal_v7 import install as install_v7
 install_v7(globals())
+from admin_metrics import install as install_admin_metrics
+install_admin_metrics(globals())
 if __name__=='__main__':app.run(host=os.environ.get('HOST','127.0.0.1'),port=int(os.environ.get('PORT','8080')),debug=False)

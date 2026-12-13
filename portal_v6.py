@@ -55,12 +55,16 @@ def install(ctx):
             # Re-read to handle a competing staff member calling the same turn.
             assigned=one('SELECT serving_by FROM appointments WHERE id=?',(aid,))
             if assigned['serving_by']!=g.user['id']:return fail('Otro funcionario ya tomó este turno.',409)
-            db().execute('UPDATE visits SET started=COALESCE(started,?) WHERE appointment_id=?',(now(),aid))
+            db().execute('UPDATE visits SET started=COALESCE(started,?),called_at=COALESCE(called_at,?) WHERE appointment_id=?',(now(),now(),aid))
+        elif action=='begin':
+            if a['status']!='En atención' or a['serving_by']!=g.user['id']:return fail('Solo el funcionario responsable puede iniciar esta atención.',409)
+            if not one('SELECT id FROM visits WHERE appointment_id=?',(aid,)):return fail('No hay llegada registrada para esta atención.',409)
+            db().execute('UPDATE visits SET service_started_at=COALESCE(service_started_at,?) WHERE appointment_id=?',(now(),aid))
         elif action=='finish':
             if a['status']!='En atención' or a['serving_by']!=g.user['id']:return fail('Solo el funcionario que atiende puede finalizar esta sesión.',409)
             db().execute("UPDATE appointments SET status='Finalizada' WHERE id=?",(aid,));db().execute('UPDATE visits SET finished=? WHERE appointment_id=?',(now(),aid))
         else:return fail('Acción no válida.')
-        if a['request_id']:event(a['request_id'],'Atención iniciada' if action!='finish' else 'Atención finalizada',desk+' · '+g.user['name'])
+        if a['request_id']:event(a['request_id'],{'start':'Persona llamada','claim':'Persona llamada','begin':'Atención iniciada','finish':'Atención finalizada'}[action],desk+' · '+g.user['name'])
         return jsonify(ok=True,user_id=a['user_id'],reception_id=aid,desk=desk)
 
     @app.get('/api/reception/board')
@@ -130,7 +134,7 @@ def install(ctx):
     @auth(staff=True)
     def reception(uid):
         captures=rows('SELECT c.id,c.id_mime,c.id_name,c.created,v.ticket,a.id as appointment_id,a.status,a.serving_by,a.desk FROM reception_captures c JOIN visits v ON v.id=c.visit_id JOIN appointments a ON a.id=v.appointment_id WHERE c.user_id=? ORDER BY c.id DESC LIMIT 1',(uid,))
-        active=one("SELECT id,status,serving_by,desk FROM appointments WHERE user_id=? AND status IN ('Presente','En atención') ORDER BY id DESC LIMIT 1",(uid,))
+        active=one("SELECT id,status,serving_by,desk,(SELECT service_started_at FROM visits WHERE appointment_id=appointments.id) as service_started_at FROM appointments WHERE user_id=? AND status IN ('Presente','En atención') ORDER BY id DESC LIMIT 1",(uid,))
         u=one("SELECT alias,birth_info,birthplace FROM users WHERE id=? AND role='citizen'",(uid,))
         return jsonify(capture=captures[0] if captures else None,attention=active,extra=u)
 
@@ -178,7 +182,7 @@ def install(ctx):
     def workload():
         waiting=one("SELECT COUNT(*) as total FROM appointments WHERE status='Presente'")['total']
         online=one("SELECT COUNT(*) as total FROM requests r WHERE r.channel='online' AND r.status NOT IN ('Resuelta','Cerrada','Rechazada') AND (r.appointment_requested=1 OR r.status IN ('Recibida','En revisión') OR EXISTS(SELECT 1 FROM documents d WHERE d.request_id=r.id AND d.superseded=0 AND d.review_status='En revisión'))")['total']
-        active=one("SELECT a.id,a.user_id,COALESCE(u.name,'Visitante sin cita') as owner_name,a.desk FROM appointments a LEFT JOIN users u ON u.id=a.user_id WHERE a.status='En atención' AND a.serving_by=?",(g.user['id'],))
+        active=one("SELECT a.id,a.user_id,COALESCE(u.name,'Visitante sin cita') as owner_name,a.desk,(SELECT service_started_at FROM visits WHERE appointment_id=a.id) as service_started_at FROM appointments a LEFT JOIN users u ON u.id=a.user_id WHERE a.status='En atención' AND a.serving_by=?",(g.user['id'],))
         return jsonify(waiting=waiting,online=online,active=active)
 
     @app.post('/api/requests/<int:rid>/reception-document')

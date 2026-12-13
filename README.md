@@ -33,6 +33,7 @@ La primera ejecución crea datos sintéticos. En local persisten en `data/portal
 - [Replicar y conectar Azure Foundry](docs/replicar-azure.md).
 - [Arquitectura desplegada](docs/arquitectura-poc.md).
 - [Estado y límites de entrega](docs/estado-entrega.md).
+- [Administrador y métricas operativas: recorrido, indicadores y límites](docs/metricas-operativas.md).
 - [Criterios y evidencia documental](docs/criterios-documentales-ia.md).
 - [Avisos del portal y canales externos](docs/avisos-documentales.md).
 
