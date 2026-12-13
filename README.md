@@ -38,6 +38,7 @@ La primera ejecución crea datos sintéticos. En local persisten en `data/portal
 - [Avisos del portal y canales externos](docs/avisos-documentales.md).
 - [Preguntas a una persona: bandeja, respuestas y correo](docs/consultas-humanas.md).
 - [Asistente ciudadano: modelo, prompt, conocimiento y pruebas](docs/asistente-ciudadano.md).
+- [Verificación de perfil y acceso simulado, 13-12-2026](docs/verificacion-perfil-acceso-2026-12-13.md).
 - [ClaveÚnica: integración preparada, credenciales y pruebas](docs/claveunica.md).
 - [Acuerdos de acceso, prechequeo y video](docs/plan-acceso-prechequeo-video.md).
 
@@ -48,7 +49,7 @@ La primera ejecución crea datos sintéticos. En local persisten en `data/portal
 node tests/frontend_smoke.cjs
 ```
 
-Las pruebas usan datos temporales aislados. No ejecutarlas sobre la base cloud del portal: el modo PostgreSQL exige una base aislada con prefijo `pdi_validation_`. Se comprobaron 59 pruebas Python; las pruebas de ClaveÚnica sustituyen las llamadas al proveedor y no autentican personas reales.
+Las pruebas usan datos temporales aislados. No ejecutarlas sobre la base cloud del portal: el modo PostgreSQL exige una base aislada con prefijo `pdi_validation_`. Se comprobaron 60 pruebas Python; las pruebas de ClaveÚnica sustituyen las llamadas al proveedor y no autentican personas reales.
 
 ## Infraestructura y secretos
 

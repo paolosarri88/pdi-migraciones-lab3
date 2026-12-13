@@ -84,6 +84,51 @@ class CitizenAccessTests(unittest.TestCase):
                     self.assertEqual(response.status_code,302 if case=='cancel' else 502 if case=='provider' else 400)
                     if case!='provider':provider.assert_not_called()
 
+    def test_simulated_profile_full_journey(self):
+        """Omitir, reingresar, corregir y guardar no pierde el trámite ni duplica identidad."""
+        with patch.dict(os.environ,{'CU_DEMO_ENABLED':'1','CU_ENV':'disabled'}):
+            c=base.portal.app.test_client()
+            destination='/nueva?tipo=viajes'
+            def enter():
+                csrf=c.get('/api/bootstrap').json['csrf']
+                result=c.post('/api/auth/claveunica/demo',json={'next':destination},headers={'X-CSRF-Token':csrf})
+                self.assertEqual(result.status_code,200)
+                return result.json,{'X-CSRF-Token':result.json['csrf']}
+            first,h=enter();uid=first['user']['id']
+            try:
+                self.assertEqual(first['next'],'/completar-perfil?next=%2Fnueva%3Ftipo%3Dviajes')
+                self.assertEqual(c.get('/api/citizen/profile').json['profile']['profile_complete'],0)
+                # Continuar sin guardar permite navegar y mantiene el perfil pendiente.
+                self.assertEqual(c.get('/api/requests').status_code,200)
+                self.assertEqual(c.post('/api/logout',json={},headers=h).status_code,200)
+                self.assertEqual(c.get('/api/citizen/profile').status_code,401)
+                second,h=enter()
+                self.assertEqual(second['user']['id'],uid)
+                self.assertEqual(second['next'],first['next'])
+                invalid=c.patch('/api/citizen/profile',json={'notification_email':'uno@example.test','confirm_email':'otro@example.test'},headers=h)
+                self.assertEqual(invalid.status_code,400)
+                self.assertEqual(c.get('/api/citizen/profile').json['profile']['profile_complete'],0)
+                saved=c.patch('/api/citizen/profile',json={'notification_email':'demo@example.test','confirm_email':'demo@example.test','phone':'+56 9 1234 5678'},headers=h)
+                self.assertEqual(saved.status_code,200)
+                self.assertFalse(saved.json['external_channels_available'])
+                c.post('/api/logout',json={},headers=h)
+                third,h=enter()
+                self.assertEqual(third['user']['id'],uid)
+                self.assertEqual(third['next'],destination)
+                profile=c.get('/api/citizen/profile').json['profile']
+                self.assertEqual(profile['notification_email'],'demo@example.test')
+                self.assertEqual(profile['phone'],'+56 9 1234 5678')
+                self.assertEqual(c.patch('/api/citizen/profile',json={'notification_email':'editado@example.test','confirm_email':'editado@example.test'},headers=h).status_code,200)
+                c.post('/api/logout',json={},headers=h)
+                fourth,h=enter()
+                self.assertEqual(fourth['user']['id'],uid)
+                self.assertEqual(c.get('/api/citizen/profile').json['profile']['notification_email'],'editado@example.test')
+                with base.portal.app.test_request_context():
+                    self.assertEqual(base.portal.one('SELECT COUNT(*) AS total FROM users WHERE email=?',('cu-simulada@demo.pdi.cl',))['total'],1)
+            finally:
+                with base.portal.app.test_request_context():
+                    base.portal.db().execute('DELETE FROM users WHERE id=?',(uid,));base.portal.db().commit()
+
     def test_simulated_identity_and_logout(self):
         with patch.dict(os.environ,{'CU_DEMO_ENABLED':'1','CU_ENV':'disabled'}):
             c=base.portal.app.test_client();csrf=c.get('/api/bootstrap').json['csrf']
