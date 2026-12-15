@@ -125,7 +125,11 @@ def install(ctx):
         else:
             u=one("SELECT id,role,active,password FROM users WHERE REPLACE(REPLACE(UPPER(demo_run),'-',''),'.','')=?",(run,))
             valid=bool(u and u['active'] and u['role']=='citizen' and ctx['check_password_hash'](u['password'],password))
-            if valid:uid=u['id']
+            if valid:
+                uid=u['id']
+                # Una cuenta creada antes de cargar el registro conserva el nombre genérico: se corrige al entrar.
+                name=registered_name(run)
+                if name:db().execute("UPDATE users SET name=? WHERE id=? AND name='Ciudadano de prueba'",(name,uid));db().commit()
             elif not u:
                 if not re.fullmatch(r'\d{7,8}[0-9K]',run):return fail('Ingrese un RUN válido para la cuenta de prueba.')
                 if len(password)<10:return fail('La ClaveÚnica de demostración debe tener al menos 10 caracteres.')

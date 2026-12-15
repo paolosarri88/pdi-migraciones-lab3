@@ -84,8 +84,8 @@ def install(ctx):
     c.commit();c.close()
     c=ctx['connect'](ctx['DATA'],initialize=True)
     for record in REGISTRY['records']:
-        payload={**record,'permit':'Residencia definitiva','provenance':'Datos sintéticos de demostración'}
-        c.execute('INSERT INTO migration_registry(resolution_key,internal_id,payload,created) VALUES(?,?,?,?) ON CONFLICT(resolution_key) DO UPDATE SET resolution_key=excluded.resolution_key',(normalized(record['resolution']),'',json.dumps(payload,ensure_ascii=False),now()))
+        payload={'permit':'Residencia definitiva','provenance':'Datos sintéticos de demostración',**record}
+        c.execute('INSERT INTO migration_registry(resolution_key,internal_id,payload,created) VALUES(?,?,?,?) ON CONFLICT(resolution_key) DO UPDATE SET resolution_key=excluded.resolution_key',(normalized(record['resolution']),record.get('internal_id',''),json.dumps(payload,ensure_ascii=False),now()))
     c.commit();c.close()
     receipt=URLSafeTimedSerializer(app.secret_key,salt='vigencia-document-check-v1')
 

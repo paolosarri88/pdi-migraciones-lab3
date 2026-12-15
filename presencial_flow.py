@@ -115,8 +115,10 @@ def install(ctx):
         return old_guest(aid)
     app.view_functions['guest_detail']=guest_detail_settled
 
+    # En la nube no se hace al arrancar (cada instancia nueva repetiría OCR y rostro); se resuelve al abrir la llegada.
     with app.test_request_context():
         try:
+            if os.environ.get('CLOUD_DEPLOYMENT'):raise StopIteration
             pending=rows("SELECT a.id FROM appointments a JOIN visits v ON v.appointment_id=a.id JOIN reception_captures c ON c.visit_id=v.id WHERE a.user_id IS NULL AND a.status IN ('Presente','En atención') AND c.reading IS NULL")
             if any([settle_arrival(r['id']) for r in pending]):db().commit()
         except Exception:pass

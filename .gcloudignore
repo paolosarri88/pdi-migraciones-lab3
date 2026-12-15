@@ -7,3 +7,4 @@ infra
 __pycache__
 *.sqlite*
 *.log
+output
