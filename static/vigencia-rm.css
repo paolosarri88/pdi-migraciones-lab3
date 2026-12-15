@@ -1,0 +1,86 @@
+/* Escala compartida y espacios compactos para el expediente de vigencia. */
+.vigencia-case{font-size:14px;line-height:1.5}
+.vigencia-case h1{font-size:26px;line-height:1.25}
+.vigencia-case h2{font-size:18px;line-height:1.4}
+.vigencia-case h3{font-size:15px;line-height:1.4}
+.vigencia-case p,.vigencia-case summary,.vigencia-case .document-title{font-size:14px}
+.vigencia-case .small,.vigencia-case .case-meta{font-size:13px}
+.vigencia-case .eyebrow{font-size:12px;letter-spacing:0;text-transform:none}
+.vigencia-case .gap-top{margin-top:16px}
+.vigencia-case .panel-title{padding:16px 20px}
+.vigencia-case .panel-body{padding:20px}
+.vigencia-summary{display:flex;justify-content:space-between;gap:16px;padding:14px 16px;border:1px solid #d7dfe5;border-left:3px solid #b57819;border-radius:4px;background:#fffaf0}
+.vigencia-summary strong{font-size:16px;font-weight:600}
+.vigencia-summary p{margin-top:4px}
+.vigencia-summary span{white-space:nowrap;font-size:13px;color:#64717d}
+.vigencia-summary.verified{border-left-color:#238246;background:#f5faf6}
+.vigencia-sources{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.vigencia-source{padding:12px;border:1px solid #d7dfe5;border-radius:4px;background:#fff}
+.vigencia-source strong{font-size:14px;font-weight:600}
+.vigencia-source p{overflow-wrap:anywhere;font-size:13px;margin-top:4px}
+.vigencia-source small{font-size:12px;display:block;margin-top:6px;color:#64717d}
+.vigencia-source.blocked{border-color:#d5c4a8}
+.vigencia-source.verified{border-color:#b9d2c2}
+.vigencia-checks>summary{font-size:14px;font-weight:600;cursor:pointer}
+.vigencia-check-grid{display:block;padding-top:8px}
+.vigencia-check{padding:8px 12px;margin:0;border:0;border-bottom:1px solid #e1e5e9;border-left:2px solid #b57819;background:#fff}
+.vigencia-check.verified{border-left-color:#238246}
+.vigencia-check strong{font-size:14px;font-weight:600}
+.vigencia-check p{font-size:13px;color:#64717d;margin-top:3px}
+.vigencia-different{background:#fff3df;color:#734700;font-weight:600}
+.vigencia-blocked-button{opacity:.48;cursor:not-allowed}
+.vigencia-case .vigencia-document{--status:#a52323;border:1px solid #d7dfe5;border-left:3px solid var(--status)!important;border-radius:4px;padding:0;margin:12px 0;background:#fff;overflow:hidden}
+.vigencia-case .vigencia-document.is-valid{--status:#237342}
+.vigencia-case .vigencia-document>summary{padding:12px 16px;gap:12px;font-size:14px}
+.vigencia-case .vigencia-document .document-content{padding:0 16px 16px;border-top:1px solid #e1e5e9}
+.vigencia-document-state{font-weight:600;font-size:13px;white-space:nowrap}
+.vigencia-document-state.is-error{color:#a52323}
+.vigencia-document-state.is-complete{color:#237342}
+.vigencia-file-link{text-decoration:underline;text-underline-offset:3px}
+.vigencia-document .error{background:none;border:0;padding:0;font-size:14px;margin-top:12px}
+.vigencia-fields{margin:12px 0 0}
+.vigencia-fields div{display:grid;grid-template-columns:minmax(130px,.9fr) minmax(0,1.1fr);gap:12px;padding:8px 0;border-bottom:1px solid #e1e5e9}
+.vigencia-fields dt{font-weight:600;font-size:14px}
+.vigencia-fields dd{margin:0;overflow-wrap:anywhere;font-size:14px}
+.vigencia-extracted{white-space:pre-wrap;font:inherit;font-size:13px;max-height:260px;overflow:auto}
+.vigencia-case .vigencia-comparison td,.vigencia-case .vigencia-comparison th{padding:10px 12px;vertical-align:top;font-size:13px;line-height:1.5}
+.vigencia-case .vigencia-comparison th{text-transform:none;letter-spacing:0;font-weight:600}
+@media(max-width:900px){.vigencia-sources{grid-template-columns:1fr 1fr}.vigencia-summary{display:block}.vigencia-summary span{display:block;margin-top:8px}}
+@media(max-width:550px){.vigencia-sources{grid-template-columns:1fr}.vigencia-fields div{grid-template-columns:1fr;gap:3px}.vigencia-case .vigencia-document>summary{flex-wrap:wrap}}
+
+.vigencia-case .info-line>span{font-size:13px;text-transform:none;letter-spacing:0}
+
+.vigencia-fields dd.vigencia-unread{color:#a52323}
+
+.vigencia-case .vigencia-reject-button {color:#a12626;border-color:#a12626;}
+
+.library-row>.status{margin-left:10px;vertical-align:middle}.document-fold>summary{gap:12px}.timeline li.milestone-rejected::before{background:#bc242b!important;border-color:#bc242b!important}.citizen-action-row{background:#fff4da}.citizen-action-row td:first-child{border-left:3px solid #b57915}.is-error{color:#ac2525}.is-complete{color:#216548}.file-verification{font-size:13px;margin:12px 0}.verification-spinner{display:inline-block;width:14px;height:14px;border:2px solid #cdd5df;border-top-color:#123859;border-radius:50%;animation:verify-spin .8s linear infinite}@keyframes verify-spin{to{transform:rotate(360deg)}}[hidden]{display:none!important}
+
+.vigencia-case .document-fold{border:1px solid #d5dde5;border-left-width:3px!important}.vigencia-case .document-fold.citizen-file-issue{border-left-color:#b52a30!important}.vigencia-case .document-fold.citizen-file-issue .status{color:#ac2525}.vigencia-case .document-fold summary .document-title{margin-right:10px}
+
+.contact-only{max-width:680px}.contact-only .field{display:flex;flex-direction:column;gap:8px;margin-bottom:20px}.contact-only .panel-body{padding:24px}.contact-only input{width:100%;box-sizing:border-box}
+.capture-sides{display:grid;gap:12px;align-content:start}
+/* Listas desplegables: mismo alto, borde y radio que los campos de texto en todo el portal (Safari ignora el alto con la apariencia nativa). */
+select:not([multiple]):not([size]){appearance:none;-webkit-appearance:none;background-color:#fff;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23202e3b' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:38px;line-height:1.4}
+.field small.field-hint{display:block;margin-top:4px;color:var(--muted);font-size:13px;line-height:1.45}
+.notice.viajes-note{margin:0 0 14px}
+
+/* Columna consultada en línea al Servicio Nacional de Migraciones: se distingue como dato externo. */
+.vigencia-case .vigencia-comparison .vigencia-external{background:#eef4fa;border-left:3px solid #0876d1}
+.vigencia-case .vigencia-comparison th.vigencia-external{color:var(--navy)}
+.vigencia-external-tag{display:block;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#0876d1;margin-bottom:2px}
+.vigencia-case .vigencia-comparison td.vigencia-external.vigencia-different{background:#fff3df}
+
+/* Impacto del portal (administración): comparación con el proceso actual por correo. */
+.admin-impact .admin-kpis{margin:18px 0 12px}
+.impact-compare{display:grid;grid-template-columns:1fr auto 1fr;gap:16px;align-items:stretch}
+.impact-compare>div:not(.impact-arrow){border:1px solid #dce1e5;border-radius:5px;padding:22px;display:flex;flex-direction:column;gap:8px}
+.impact-compare span{font-size:14px;color:#526477}
+.impact-compare strong{font-size:32px;line-height:1.2}
+.impact-compare small{color:#64717d;font-size:12px;line-height:1.45}
+.impact-before{background:#f5f6f7}
+.impact-before strong{color:#64717d}
+.impact-after{background:#eef4fa;border-left:3px solid #0876d1!important}
+.impact-after strong{color:var(--navy)}
+.impact-arrow{display:flex;align-items:center;font-size:28px;color:#0876d1}
+@media (max-width:760px){.impact-compare{grid-template-columns:1fr}.impact-arrow{display:none}}

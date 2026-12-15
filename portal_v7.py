@@ -112,7 +112,7 @@ def install(ctx):
         else:
             # Legacy review events have identifiable document/version and previous review.
             title=selected['status'];note=selected['note'];doc=next((d for d in rows('SELECT * FROM documents WHERE request_id=? AND superseded=0',(rid,)) if note.startswith(str(d['requirement'])+': '+d['name']+'.')),None)
-            mapping={'Documento aceptado':'Aceptado','Documento observado':'Rechazado','Documento en revisión':'En revisión'}
+            mapping={'Documento aceptado':'Aceptado','Documento observado':'Rechazado','Documento rechazado':'Rechazado','Documento en revisión':'En revisión'}
             if title in mapping and doc:
                 prefix=str(doc['requirement'])+': '+doc['name']+'.'
                 previous=next((e for e in rows('SELECT * FROM events WHERE request_id=? AND id<? AND deleted_at IS NULL ORDER BY id DESC',(rid,eid)) if e['status'] in mapping and e['note'].startswith(prefix)),None)

@@ -1,6 +1,7 @@
 """Regresiones de deshacer, reservas confirmadas y visitante provisional."""
 import base64
 import unittest
+from unittest import mock
 import test_portal as base
 portal=base.portal
 
@@ -42,18 +43,20 @@ class NewFlows(unittest.TestCase):
         citizen,hc=self.login();pdf=citizen.get(f'/api/requests/{rid}/certificate');self.assertEqual(pdf.status_code,200);self.assertTrue(pdf.data.startswith(b'%PDF'));pdf.close()
         self.assertEqual(staff.patch(f'/api/requests/{rid}',json={'status':'Requiere antecedentes'},headers=h).status_code,400)
 
-    def test_32_walkin_receives_private_provisional_turn(self):
+    def test_32_walkin_is_verified_and_named_in_queue(self):
+        from test_presencial_flow import cedula,MATCH
         kiosk=portal.app.test_client();h={'X-CSRF-Token':kiosk.get('/api/bootstrap').json['csrf']}
+        portal.app.config['RECEPTION_WALK_IN']=True;self.addCleanup(portal.app.config.__setitem__,'RECEPTION_WALK_IN',False)
         token=kiosk.post('/api/reception/identify',json={'walk_in':True},headers=h).json['token']
-        raw=base64.b64encode(portal.simple_pdf('COPIA',['Documento ficticio.'])).decode();face=base64.b64encode(b'\xff\xd8\xfffixture').decode()
-        response=kiosk.post('/api/reception/complete',json={'token':token,'identification':raw,'face':face,'name':'identificacion.pdf'},headers=h)
-        self.assertEqual(response.status_code,201)
+        raw=cedula('Valeria','Fila Nombrada','15.987.654-0')[0];face=base64.b64encode(b'\xff\xd8\xfffixture').decode()
+        with mock.patch('face_match.compare',return_value=MATCH):
+            response=kiosk.post('/api/reception/complete',json={'token':token,'identification':raw,'face':face,'name':'identificacion.pdf'},headers=h)
+        self.assertEqual(response.status_code,201,response.json);self.assertEqual(response.json['name'],'Valeria Fila Nombrada')
         staff,hs=self.login('funcionario@demo.pdi.cl','Funcionario2026!')
-        queue=staff.get('/api/workboard').json['queue'];guest=next(a for a in queue if a['ticket']==response.json['ticket']);self.assertIsNone(guest['user_id'])
-        aid=guest['id'];self.assertEqual(kiosk.get(f'/api/receptions/{aid}').status_code,401)
+        queue=staff.get('/api/workboard').json['queue'];arrival=next(a for a in queue if a['ticket']==response.json['ticket'])
+        self.assertEqual(arrival['owner_name'],'Valeria Fila Nombrada');self.assertIsNotNone(arrival['user_id'])
+        aid=arrival['id'];self.assertEqual(kiosk.get(f'/api/receptions/{aid}').status_code,401)
         self.assertEqual(staff.patch(f'/api/appointments/{aid}/attention',json={'action':'start'},headers=hs).status_code,200)
-        linked=staff.post(f'/api/receptions/{aid}/link-person',json={'user_id':1,'note':'Documento y fotografía contrastados con la persona presente.'},headers=hs)
-        self.assertEqual(linked.status_code,200);self.assertEqual(staff.get(f'/api/receptions/{aid}').json['attention']['user_id'],1)
         self.assertEqual(staff.patch(f'/api/appointments/{aid}/attention',json={'action':'finish'},headers=hs).status_code,200)
 
     def test_33_expected_appointment_is_not_queue_until_arrival(self):

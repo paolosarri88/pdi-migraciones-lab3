@@ -1,0 +1,8 @@
+{
+  "version": "vigencia-rm-demo-2026-12-13",
+  "source": "Registro de Migraciones simulado",
+  "records": [
+    {"personal_id": "DEMO-CU-001", "holder_name": "Ana Ciudadana Demo", "birth_date": "1990-01-01", "resolution": "DEMO-RM-2026-001", "granted_on": "2022-05-31", "status": "vigente", "identity_expires": "2030-12-31"},
+    {"personal_id": "000000019", "holder_name": "Michael De Santa", "birth_date": "1980-01-01", "resolution": "DEMO-RM-2026-002", "granted_on": "2022-05-31", "status": "vigente", "identity_expires": "2030-12-31"}
+  ]
+}

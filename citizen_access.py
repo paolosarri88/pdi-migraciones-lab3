@@ -47,7 +47,7 @@ def valid_run(number,dv):
 
 def safe_destination(path):
     # Solo reanudar el catálogo o un trámite conocido por ruta local.
-    return path if isinstance(path,str) and re.fullmatch(r'/nueva\?tipo=[a-z0-9-]+',path) else '/inicio'
+    return path if isinstance(path,str) and re.fullmatch(r'/(?:nueva\?tipo=[a-z0-9-]+|reprogramar\?cita=[1-9][0-9]*|solicitudes/[1-9][0-9]*)',path) else '/inicio'
 
 def configuration(app):
     mode=os.environ.get('CU_ENV','disabled')
@@ -88,25 +88,58 @@ def install(ctx):
     @app.get('/api/auth/claveunica/status')
     def claveunica_status():return jsonify(**settings())
 
+    demo_attempts={}
+
+    def registered_name(run):
+        # ClaveÚnica entrega el nombre del titular; en la simulación se toma del registro simulado de Migraciones.
+        try:
+            for row in ctx['rows']('SELECT payload FROM migration_registry'):
+                record=json.loads(row['payload'])
+                if ''.join(c for c in str(record.get('personal_id','')).upper() if c.isalnum())==run:return record.get('holder_name') or ''
+        except Exception:pass
+        return ''
+
     @app.post('/api/auth/claveunica/demo')
     def claveunica_demo():
         if not demo_enabled():return fail('La simulación está deshabilitada.',404)
         if session.get('uid'):return fail('Cierra la sesión antes de iniciar otra identidad.',409)
         data=request.get_json(silent=True) or {}
         if not isinstance(data,dict):return fail('Solicitud no válida.')
-        # Identidad fija de demostración: nunca aceptar RUN, nombre o rol del cliente.
-        if os.environ.get('DB_HOST'):db().execute('SELECT pg_advisory_xact_lock(?)',(79131213001,))
-        else:db().execute('UPDATE users SET active=active WHERE id=1')
-        u=one('SELECT id,role,active,auth_source,profile_complete FROM users WHERE email=?',('cu-simulada@demo.pdi.cl',))
-        if not u:
-            uid=db().execute('INSERT INTO users(name,email,password,role,document,nationality,phone,address,demo_run,auth_source) VALUES(?,?,?,?,?,?,?,?,?,?)',('Ana Ciudadana Demo','cu-simulada@demo.pdi.cl',ctx['generate_password_hash'](secrets.token_urlsafe(48)),'citizen','DEMO-CU-001','','','','DEMO-CU-001','demo-claveunica')).lastrowid
-            complete=False
+        # Login local explícito: nunca se verifica una ClaveÚnica real aquí.
+        ip=request.remote_addr or 'local';current=time.time()
+        demo_attempts[ip]=[t for t in demo_attempts.get(ip,[]) if current-t<60]
+        if len(demo_attempts[ip])>=8:return fail('Demasiados intentos. Espere un minuto.',429)
+        identifier=str(data.get('run','')).strip();password=str(data.get('password',''))
+        if not identifier or len(identifier)>32 or not password or len(password)>128:return fail('Ingrese su RUN y su clave de demostración.')
+        run=''.join(c for c in identifier.upper() if c.isalnum())
+        if run=='DEMOCU001':
+            valid=secrets.compare_digest(password.encode(),b'AnaDemo2026!')
+            if valid:
+                if os.environ.get('DB_HOST'):db().execute('SELECT pg_advisory_xact_lock(?)',(79131213001,))
+                else:db().execute('UPDATE users SET active=active WHERE id=1')
+                u=one('SELECT id,role,active,auth_source FROM users WHERE email=?',('cu-simulada@demo.pdi.cl',))
+                if not u:
+                    uid=db().execute('INSERT INTO users(name,email,password,role,document,nationality,phone,address,demo_run,auth_source) VALUES(?,?,?,?,?,?,?,?,?,?)',('Ana Ciudadana Demo','cu-simulada@demo.pdi.cl',ctx['generate_password_hash'](secrets.token_urlsafe(48)),'citizen','DEMO-CU-001','','','','DEMO-CU-001','demo-claveunica')).lastrowid
+                elif u['role']=='citizen' and u['active'] and u['auth_source']=='demo-claveunica':uid=u['id']
+                else:valid=False
         else:
-            if u['role']!='citizen' or not u['active'] or u['auth_source']!='demo-claveunica':return fail('La identidad de demostración no está disponible.',409)
-            uid=u['id'];complete=bool(u['profile_complete'])
+            u=one("SELECT id,role,active,password FROM users WHERE REPLACE(REPLACE(UPPER(demo_run),'-',''),'.','')=?",(run,))
+            valid=bool(u and u['active'] and u['role']=='citizen' and ctx['check_password_hash'](u['password'],password))
+            if valid:uid=u['id']
+            elif not u:
+                if not re.fullmatch(r'\d{7,8}[0-9K]',run):return fail('Ingrese un RUN válido para la cuenta de prueba.')
+                if len(password)<10:return fail('La ClaveÚnica de demostración debe tener al menos 10 caracteres.')
+                # Explicit local simulation only; no credential is sent to ClaveÚnica.
+                email='cu-demo-'+run.lower()+'@demo.pdi.cl'
+                if one('SELECT id FROM users WHERE email=?',(email,)):return fail('Ese identificador ya tiene una cuenta.',409)
+                uid=db().execute('INSERT INTO users(name,email,password,role,document,nationality,phone,address,demo_run,auth_source) VALUES(?,?,?,?,?,?,?,?,?,?)',(registered_name(run) or 'Ciudadano de prueba',email,ctx['generate_password_hash'](password),'citizen',run[:-1]+'-'+run[-1],'','','',run,'demo-claveunica')).lastrowid
+                valid=True
+        if not valid:
+            demo_attempts[ip].append(current);return fail('RUN o clave de demostración incorrectos.',401)
+        demo_attempts.pop(ip,None)
         session.clear();session['uid']=uid;session['csrf']=secrets.token_urlsafe(32);session['auth_method']='demo-claveunica';session.permanent=True
         destination=safe_destination(data.get('next'))
-        return jsonify(user=ctx['actor'](),csrf=session['csrf'],next=destination if complete else '/completar-perfil?next='+urllib.parse.quote(destination,safe=''),simulated=True)
+        return jsonify(user=ctx['actor'](),csrf=session['csrf'],next=destination,simulated=True)
 
     @app.get('/auth/claveunica/start')
     def claveunica_start():
@@ -167,13 +200,15 @@ def install(ctx):
                 (name,email,ctx['generate_password_hash'](secrets.token_urlsafe(48)),'citizen',number+'-'+dv,'','','',run,'claveunica:'+conf['mode'])).lastrowid
             db().execute('INSERT INTO federated_identities(environment,run,user_id) VALUES(?,?,?)',(conf['mode'],run,uid))
         session.clear();session['uid']=uid;session['csrf']=secrets.token_urlsafe(32);session['auth_method']='claveunica';session['cu_logout']=conf['logout'];session.permanent=True
-        return redirect(attempt['next'] if complete else '/completar-perfil?next='+urllib.parse.quote(attempt['next'],safe=''))
+        return redirect(attempt['next'])
 
     @app.get('/api/citizen/profile')
     @ctx['auth']()
     def citizen_profile():
         if g.user['role']!='citizen':return fail('Este perfil corresponde al portal ciudadano.',403)
-        u=one('SELECT name,auth_source,notification_email,profile_complete,phone,address FROM users WHERE id=?',(g.user['id'],))
+        u=one('SELECT name,email,auth_source,notification_email,profile_complete,phone,address FROM users WHERE id=?',(g.user['id'],))
+        u['contact_email']=u['notification_email'] or (u['email'] if u['auth_source']=='demo' else '')
+        u['has_contact']=bool(u['contact_email'].strip() or (u['phone'] or '').strip())
         return jsonify(profile=u)
 
     @app.patch('/api/citizen/profile')
@@ -184,6 +219,6 @@ def install(ctx):
         if email!=confirm:return fail('Los correos electrónicos no coinciden.')
         if email and (len(email)>150 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email)):return fail('Ingresa un correo electrónico válido.')
         if phone and not re.fullmatch(r'\+?[0-9 ()-]{7,40}',phone):return fail('Ingresa un teléfono válido con código de país.')
-        if not email and not phone:return fail('Ingresa al menos un medio de contacto o elige Completar más tarde.')
+        if not email and not phone:return fail('Ingrese un correo electrónico o un teléfono para recibir los avisos.')
         db().execute('UPDATE users SET notification_email=?,phone=?,profile_complete=1 WHERE id=?',(email,phone,g.user['id']))
         return jsonify(ok=True,external_channels_available=False)

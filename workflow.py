@@ -1,5 +1,6 @@
 """Revisión de antecedentes, recordatorios de calendario y migraciones aditivas."""
 import json
+from identity_comparison import compare_sources
 import re
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse, parse_qs
@@ -26,7 +27,17 @@ def document_overview(record,docs=None):
     groups=document_groups(record,docs)
     if record['status'] in FINAL:return {'display_status':record['status'],'document_tone':'rejected' if record['status']=='Rechazada' else 'complete'}
     attention=any(x['status'] in ('Falta documento','Rechazado') for x in groups) or any(d['review_status']=='Rechazado' and not d['superseded'] for d in (docs if docs is not None else ctx['rows']('SELECT * FROM documents WHERE request_id=?',(record['id'],))))
-    if attention:return {'display_status':'Requiere antecedentes','document_tone':'attention'}
+    if not attention and record['type_id']=='vigencia-rm':
+        cached=ctx['rows']('SELECT x.payload FROM document_extractions x JOIN documents d ON d.id=x.document_id WHERE d.request_id=? AND d.superseded=0 AND d.review_status<>?',(record['id'],'Rechazado'))
+        evidence=[json.loads(x['payload']) for x in cached]
+        owner=ctx['one']('SELECT name,demo_run FROM users WHERE id=?',(record['user_id'],))
+        details=record['details'] if isinstance(record['details'],dict) else json.loads(record['details'] or '{}')
+        attention=any(d.get('missing') or not d.get('matches') for d in evidence) or any(not c['ok'] for c in compare_sources(owner,details,evidence))
+    if attention:
+        if record.get('channel')=='presencial':
+            missing_doc=any(x['status'] in ('Falta documento','Rechazado') for x in groups) or any(d['review_status']=='Rechazado' and not d['superseded'] for d in (docs if docs is not None else ctx['rows']('SELECT * FROM documents WHERE request_id=?',(record['id'],))))
+            return {'display_status':'Faltan documentos' if missing_doc else 'Revisar antecedentes','document_tone':'attention'}
+        return {'display_status':'Esperando respuesta del ciudadano' if record['type_id']=='vigencia-rm' or record['status']=='Requiere antecedentes' and any(x['status']=='Rechazado' for x in groups) else 'Requiere antecedentes','document_tone':'attention'}
     return {'display_status':record['status'],'document_tone':'process'}
 
 def active_notices(uid):
@@ -34,7 +45,7 @@ def active_notices(uid):
     items=ctx['rows']('SELECT * FROM notifications WHERE user_id=? AND read=0 ORDER BY id DESC',(uid,))
     result=[]
     for r in ctx['rows']('SELECT * FROM requests WHERE user_id=? ORDER BY updated DESC',(uid,)):
-        if document_overview(r)['display_status']=='Requiere antecedentes':
+        if document_overview(r)['display_status'] in ('Requiere antecedentes','Esperando respuesta del ciudadano'):
             result.append({'id':f"request-{r['id']}",'title':'Antecedentes pendientes','body':f"{r['folio']}: revisa los documentos pendientes u observados y entrega lo solicitado.",'target':f"/solicitudes/{r['id']}?accion=adjuntar",'read':0,'created':r['updated'],'action_required':True})
     for a in ctx['rows']("SELECT * FROM appointments WHERE user_id=? AND status='Pendiente de confirmación' ORDER BY date,time",(uid,)):
         result.append({'id':f"appointment-{a['id']}",'title':'Confirma tu próxima cita','body':f"Atención el {a['date']} a las {a['time']}. Revisa el horario y confirma tu asistencia.",'target':f"/citas?cita={a['id']}",'read':0,'created':a['date'],'action_required':True})
@@ -90,7 +101,7 @@ def install(context):
         needs=document_overview(r)['document_tone']=='attention'
         overall='Requiere antecedentes' if needs else 'Cita programada' if r['status']=='Cita programada' else 'En revisión'
         db().execute('UPDATE requests SET status=?,updated=? WHERE id=?',(overall,now(),r['id']))
-        title='Documento aceptado' if status=='Aceptado' else 'Documento observado' if status=='Rechazado' else 'Documento en revisión'
+        title='Documento aceptado' if status=='Aceptado' else 'Documento rechazado' if status=='Rechazado' else 'Documento en revisión'
         event(r['id'],title,f"{doc['requirement']}: {doc['name']}. "+(note or 'El funcionario registró la revisión.'))
         kind='document-rejected' if status=='Rechazado' else 'document-accepted' if status=='Aceptado' else 'document-review'
         db().execute('UPDATE events SET kind=? WHERE id=(SELECT MAX(id) FROM events WHERE request_id=?)',(kind,r['id']))

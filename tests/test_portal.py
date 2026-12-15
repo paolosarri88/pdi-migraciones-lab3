@@ -10,6 +10,9 @@ TMP=tempfile.TemporaryDirectory()
 if os.environ.get('DB_HOST') and not os.environ.get('DB_NAME','').startswith('pdi_validation_'):
     raise RuntimeError('Las pruebas cloud requieren una base aislada con prefijo pdi_validation_.')
 os.environ['PDI_DATA_DIR']=TMP.name
+# Las pruebas nunca usan las credenciales reales de correo/SMS del archivo .env.
+os.environ['PDI_LOAD_DOTENV']='0'
+for _key in ('SMTP_HOST','SMTP_USER','SMTP_PASSWORD','SMTP_FROM'):os.environ.pop(_key,None)
 spec=importlib.util.spec_from_file_location('portal',Path(__file__).parents[1]/'app.py')
 portal=importlib.util.module_from_spec(spec);spec.loader.exec_module(portal)
 portal.app.config['TESTING']=True
@@ -92,7 +95,9 @@ class PortalTests(unittest.TestCase):
         c,h=self.login('admin@demo.pdi.cl','Admin2026!')
         self.assertEqual(c.get('/api/admin').status_code,200)
         self.assertEqual(c.patch('/api/admin/users/3',json={'active':0},headers=h).status_code,400)
-        self.assertEqual(c.patch('/api/admin/users/15',json={'active':0},headers=h).status_code,200)
+        self.assertEqual(c.patch('/api/admin/users/15',json={'active':0},headers=h).status_code,403)
+        self.assertEqual(c.post('/api/institutional/query',json={'code':'DEMO-001','source':'GEPOL'},headers=h).status_code,403)
+        c,h=self.login('funcionario@demo.pdi.cl','Funcionario2026!')
         r=c.post('/api/institutional/query',json={'code':'DEMO-001','source':'GEPOL'},headers=h)
         self.assertEqual(r.status_code,200);self.assertTrue(r.json['simulated'])
         self.assertEqual(c.post('/api/institutional/query',json={'code':'DEMO-001','source':'Falso'},headers=h).status_code,400)

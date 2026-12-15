@@ -1,6 +1,7 @@
 """Recepción: permisos, exclusividad y capturas privadas, con base aislada."""
 import base64
 import unittest
+from unittest import mock
 import test_portal as base
 portal=base.portal
 
@@ -15,8 +16,8 @@ class ReceptionTests(unittest.TestCase):
         aid,bid=a.json['id'],b.json['id']
         self.assertEqual(staff.patch(f'/api/appointments/{bid}/attention',json={'action':'start'},headers=h).status_code,200)
         self.assertEqual(staff.patch(f'/api/appointments/{aid}/attention',json={'action':'start'},headers=h).status_code,409)
-        self.assertEqual(admin.patch(f'/api/appointments/{bid}/attention',json={'action':'start'},headers=ha).status_code,409)
-        self.assertEqual(admin.patch(f'/api/appointments/{bid}/attention',json={'action':'finish'},headers=ha).status_code,409)
+        self.assertEqual(admin.patch(f'/api/appointments/{bid}/attention',json={'action':'start'},headers=ha).status_code,403)
+        self.assertEqual(admin.patch(f'/api/appointments/{bid}/attention',json={'action':'finish'},headers=ha).status_code,403)
         self.assertEqual(staff.get('/api/workload').json['active']['id'],bid)
         self.assertEqual(staff.patch(f'/api/appointments/{bid}/attention',json={'action':'finish'},headers=h).status_code,200)
         self.assertEqual(staff.patch(f'/api/appointments/{aid}/attention',json={'action':'start'},headers=h).status_code,200)
@@ -28,10 +29,12 @@ class ReceptionTests(unittest.TestCase):
         self.assertEqual(kiosk.post('/api/reception/identify',json={'identifier':'000.000.01-9'},headers=hk).status_code,400)
         identified=kiosk.post('/api/reception/identify',json={'identifier':'00000001-9'},headers=hk)
         self.assertEqual(identified.status_code,200);token=identified.json['token']
-        raw=base64.b64encode(portal.simple_pdf('ID',['Identidad ficticia para prueba.'])).decode()
+        from test_presencial_flow import cedula,MATCH
+        raw=cedula('Ciudadano','Demo','00000001-9')[0]
         image=base64.b64encode(b'\xff\xd8\xff'+b'fixture').decode()
         payload={'token':token,'identification':raw,'face':image,'name':'identidad.pdf'}
-        done=kiosk.post('/api/reception/complete',json=payload,headers=hk);self.assertEqual(done.status_code,201)
+        with mock.patch('face_match.compare',return_value=MATCH):done=kiosk.post('/api/reception/complete',json=payload,headers=hk)
+        self.assertEqual(done.status_code,201,done.json)
         self.assertEqual(kiosk.post('/api/reception/complete',json=payload,headers=hk).status_code,403)
         self.assertTrue(kiosk.post('/api/reception/identify',json={'identifier':'00000001-9'},headers=hk).json['registered'])
         staff,h=self.login('funcionario@demo.pdi.cl','Funcionario2026!');citizen,hc=self.login()

@@ -18,7 +18,7 @@ def install(ctx):
             if name not in present:c.execute('ALTER TABLE '+table+' ADD COLUMN '+name+' '+definition)
     c.executescript('CREATE TABLE IF NOT EXISTS extra_requirements(id INTEGER PRIMARY KEY,request_id INTEGER REFERENCES requests(id),name TEXT,reason TEXT,created TEXT,created_by INTEGER,active INTEGER DEFAULT 1,cancel_reason TEXT);')
     c.commit();c.close()
-    def person(uid):return one("SELECT id,name,email,demo_run,nationality,phone,address FROM users WHERE id=? AND role='citizen' AND active=1",(uid,))
+    def person(uid):return one("SELECT id,name,CASE WHEN NULLIF(notification_email,'') IS NOT NULL THEN notification_email WHEN COALESCE(auth_source,'demo')='demo' THEN email ELSE '' END AS email,demo_run,nationality,phone,address FROM users WHERE id=? AND role='citizen' AND active=1",(uid,))
     def allowed_person(uid):return g.user['role']!='citizen' or g.user['id']==uid
     def run_text(u):return u['demo_run'][:-1]+'-'+u['demo_run'][-1:]
     def reason(data):return str(data.get('reason','')).strip()
@@ -45,17 +45,55 @@ def install(ctx):
         data=request.get_json(silent=True) or {}
         db().execute('UPDATE users SET phone=?,address=?,nationality=? WHERE id=?',(str(data.get('phone',''))[:50],str(data.get('address',''))[:300],str(data.get('nationality',''))[:100],u['id']))
         return jsonify(**payload,id=u['id']),201
+    @app.patch('/api/people/<int:uid>/contact')
+    @auth(staff=True)
+    def update_person_contact(uid):
+        if not person(uid):return fail('Persona no encontrada.',404)
+        data=request.get_json(silent=True) or {}
+        email=str(data.get('notification_email','')).strip();phone=str(data.get('phone','')).strip()
+        if email and (len(email)>150 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email)):return fail('Ingresa un correo electrónico válido.')
+        if phone and not re.fullmatch(r'\+?[0-9 ()-]{7,40}',phone):return fail('Ingresa un teléfono válido con código de país.')
+        if not email and not phone:return fail('Ingresa un correo electrónico o teléfono para actualizar el contacto.')
+        db().execute('UPDATE users SET notification_email=?,phone=?,profile_complete=1 WHERE id=?',(email,phone,uid))
+        return jsonify(ok=True,email=email,phone=phone)
+
     @app.post('/api/people/<int:uid>/requests')
     @auth(staff=True)
     def create_presential(uid):
-        if not person(uid):return fail('Persona no encontrada.',404)
+        u=one("SELECT * FROM users WHERE id=? AND role='citizen' AND active=1",(uid,))
+        if not u:return fail('Persona no encontrada.',404)
         d=request.get_json(silent=True) or {};typ=d.get('type_id');description=str(d.get('description','')).strip()
         catalog=next((x for x in ctx['CATALOG'] if x['id']==typ),None)
         if not catalog or len(description)>5000:return fail('Selecciona un trámite y usa como máximo 5.000 caracteres.')
         if not description:description='Solicitud presencial de '+catalog['name']+'.'
         duplicate=one("SELECT folio FROM requests WHERE user_id=? AND type_id=? AND status NOT IN ('Resuelta','Cerrada','Rechazada')",(uid,typ))
         if duplicate and not catalog['allow_multiple_active']:return fail('Ya existe un expediente activo: '+duplicate['folio'],409)
-        cur=db().execute('INSERT INTO requests(user_id,type_id,status,description,details,created,updated,assigned_to,channel) VALUES(?,?,?,?,?,?,?,?,?)',(uid,typ,'En revisión',description,ctx['dumps'](d.get('details',{})),now(),now(),g.user['id'],'presencial'));rid=cur.lastrowid
+        raw_details=d.get('details')
+        details=dict(raw_details) if isinstance(raw_details,dict) else {k[7:]:v for k,v in d.items() if k.startswith('detail:') and str(v).strip()}
+        if typ=='vigencia-rm' or details:
+            parts=(u.get('name') or '').split()
+            default_names=parts[0] if parts else ''
+            default_surnames=' '.join(parts[1:]) if len(parts)>1 else ''
+            if u.get('name')=='Ana Ciudadana Demo':default_names,default_surnames='Ana','Ciudadana Demo'
+            elif u.get('name')=='Michael De Santa':default_names,default_surnames='Michael','De Santa'
+            details.setdefault('Nombres',default_names)
+            details.setdefault('Apellidos',default_surnames)
+            if u.get('nationality'):details.setdefault('Nacionalidad',u['nationality'])
+            if details.get('Fecha de nacimiento') and re.fullmatch(r'\d{2}/\d{2}/\d{4}',str(details['Fecha de nacimiento']).strip()):
+                p_d,p_m,p_y=str(details['Fecha de nacimiento']).strip().split('/')
+                details['Fecha de nacimiento']=f'{p_y}-{p_m}-{p_d}'
+            if u.get('birth_info') and re.fullmatch(r'\d{4}-\d{2}-\d{2}',str(u['birth_info'])):details.setdefault('Fecha de nacimiento',u['birth_info'])
+            if u.get('address'):details.setdefault('Domicilio',u['address'])
+            if typ=='vigencia-rm':
+                details.setdefault('Tipo de trámite','Trámites particulares')
+                details.setdefault('Comuna de residencia','Santiago')
+                details.setdefault('Lugar donde será presentado','Trámites particulares')
+            full_name=' '.join(str(details.get(k,'')).strip() for k in ('Nombres','Apellidos')).strip()
+            if full_name and len(full_name)<=100:db().execute('UPDATE users SET name=? WHERE id=?',(full_name,uid))
+            for key,column in [('Nacionalidad','nationality'),('Domicilio','address'),('Fecha de nacimiento','birth_info')]:
+                value=str(details.get(key,'')).strip()
+                if value and len(value)<=250:db().execute('UPDATE users SET '+column+'=? WHERE id=?',(value,uid))
+        cur=db().execute('INSERT INTO requests(user_id,type_id,status,description,details,created,updated,assigned_to,channel) VALUES(?,?,?,?,?,?,?,?,?)',(uid,typ,'En revisión',description,ctx['dumps'](details),now(),now(),g.user['id'],'presencial'));rid=cur.lastrowid
         folio=f'SOL-{now()[:4]}-{rid:04}';db().execute('UPDATE requests SET folio=? WHERE id=?',(folio,rid))
         audit(rid,'Solicitud presencial registrada',description,'presential-created')
         notify(uid,'Solicitud registrada',folio+': puedes seguirla y aportar documentos en el portal.',f'/solicitudes/{rid}')
@@ -65,7 +103,7 @@ def install(ctx):
     def library(uid):
         if not allowed_person(uid):return fail('No tienes permiso.',403)
         if not person(uid):return fail('Persona no encontrada.',404)
-        docs=rows("SELECT d.id,d.name,d.requirement,d.size,d.created,d.valid_until,d.review_status,r.folio,r.id as request_id FROM documents d JOIN requests r ON r.id=d.request_id WHERE r.user_id=? AND d.superseded=0 ORDER BY d.id DESC",(uid,))
+        docs=rows("SELECT d.id,d.name,d.requirement,d.size,d.created,d.valid_until,d.review_status,r.status as request_status,r.folio,r.id as request_id FROM documents d JOIN requests r ON r.id=d.request_id WHERE r.user_id=? AND d.superseded=0 ORDER BY d.id DESC",(uid,))
         for d in docs:d['expired']=bool(d['valid_until'] and d['valid_until']<date.fromisoformat(now()[:10]).isoformat())
         return jsonify(items=docs)
     @app.post('/api/requests/<int:rid>/reuse-document')

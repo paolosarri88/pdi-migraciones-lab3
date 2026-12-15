@@ -152,7 +152,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_20_repeatable_certificates_and_work_priorities(self):
         c,h=self.login()
-        payload={'type_id':'viajes','description':'Certificado de otro período solicitado por la persona.'}
+        payload={'type_id':'viajes','description':'Certificado de otro período solicitado por la persona.','details':{'Comuna':'Santiago','Documento de identidad':'RUN 00000001-9','Tipo de residencia':'Chilena','Viajes desde':'01/01/2020','Viajes hasta':'01/01/2024','Institución donde se presentará':'Trámites particulares'}}
         self.assertEqual(c.post('/api/requests',json=payload,headers=h).status_code,201)
         self.assertEqual(c.post('/api/requests',json=payload,headers=h).status_code,201)
         staff,hs=self.login('funcionario@demo.pdi.cl','Funcionario2026!')

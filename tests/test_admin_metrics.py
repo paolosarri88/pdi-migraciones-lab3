@@ -81,7 +81,7 @@ class MetricApiTests(unittest.TestCase):
         started=staff.get('/api/workload').json['active']['service_started_at'];self.assertIsNotNone(started)
         staff.patch(path,json={'action':'begin'},headers=h)
         self.assertEqual(staff.get('/api/workload').json['active']['service_started_at'],started)
-        self.assertEqual(admin.patch(path,json={'action':'finish'},headers=ah).status_code,409)
+        self.assertEqual(admin.patch(path,json={'action':'finish'},headers=ah).status_code,403)
         self.assertEqual(staff.patch(path,json={'action':'finish'},headers=h).status_code,200)
         audit=admin.get('/api/admin/metrics').json['audit']
         self.assertGreaterEqual(sum(a['entity']=='appointments' and a['entity_id']==aid for a in audit),3)

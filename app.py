@@ -72,7 +72,7 @@ def rows(sql,args=()): return [dict(r) for r in db().execute(sql,args).fetchall(
 def one(sql,args=()):
     r=db().execute(sql,args).fetchone(); return dict(r) if r else None
 def fail(message, code=400): return jsonify(error=message),code
-def actor(): return one('SELECT id,name,email,role,document,demo_run,nationality,phone,address FROM users WHERE id=? AND active=1',(session.get('uid',-1),))
+def actor(): return one('SELECT id,name,email,role,document,demo_run,nationality,phone,address,birth_info FROM users WHERE id=? AND active=1',(session.get('uid',-1),))
 def auth(staff=False,admin=False):
     def deco(fn):
         @wraps(fn)
@@ -91,7 +91,13 @@ def request_record(rid):
 def event(rid,status,note,visibility='public'):
     db().execute('INSERT INTO events(request_id,status,note,actor_name,created,visibility) VALUES(?,?,?,?,?,?)',(rid,status,note,g.user['name'],now(),visibility))
 def notify(uid,title,body,target):
-    return db().execute('INSERT INTO notifications(user_id,title,body,target,created) VALUES(?,?,?,?,?)',(uid,title,body,target,now())).lastrowid
+    nid=db().execute('INSERT INTO notifications(user_id,title,body,target,created) VALUES(?,?,?,?,?)',(uid,title,body,target,now())).lastrowid
+    try:
+        # Copia el aviso al correo y al celular del ciudadano; se envía en segundo plano (outbound.py).
+        import outbound
+        if outbound._ctx:outbound.queue(nid,uid,title,body,target)
+    except Exception:pass
+    return nid
 def simple_pdf(title,lines):
     def esc(s):return s.replace('\\','\\\\').replace('(','\\(').replace(')','\\)')
     content='BT /F1 18 Tf 55 780 Td ('+esc(title)+') Tj /F1 11 Tf '
@@ -163,6 +169,7 @@ def after(resp):
     resp.headers['Referrer-Policy']='same-origin'
     resp.headers['X-Frame-Options']='SAMEORIGIN'
     if request.path.startswith('/api/'):resp.headers['Cache-Control']='no-store'
+    elif request.path.startswith('/static/'):resp.headers['Cache-Control']='no-cache'
     if request.path.startswith('/auth/'):
         resp.headers['Cache-Control']='no-store'
         resp.headers['Referrer-Policy']='no-referrer'
@@ -200,9 +207,6 @@ def login():
     session.clear();session['uid']=u['id'];session['csrf']=secrets.token_urlsafe(32);session.permanent=True
     from citizen_access import safe_destination
     destination='/administracion' if u['role']=='admin' else '/bandeja' if u['role']=='staff' else safe_destination(data.get('next'))
-    if u['role']=='citizen' and not u['profile_complete']:
-        from urllib.parse import quote
-        destination='/completar-perfil?next='+quote(destination,safe='')
     return jsonify(user=actor(),csrf=session['csrf'],next=destination)
 
 @app.post('/api/logout')
@@ -232,6 +236,19 @@ def create_request():
     if g.user['role']!='citizen':return fail('Las solicitudes ciudadanas se ingresan con una cuenta de ciudadano.',403)
     duplicate=one("SELECT id,folio FROM requests WHERE user_id=? AND type_id=? AND status NOT IN ('Resuelta','Cerrada','Rechazada')",(g.user['id'],typ))
     if duplicate and not next(c for c in CATALOG if c['id']==typ)['allow_multiple_active']:return fail(f"Ya tienes una solicitud activa de este tipo: {duplicate['folio']}. Revisa su detalle antes de ingresar otra.",409)
+    details=d.get('details') or {}
+    if isinstance(details,dict):
+        name=' '.join(str(details.get(k,'')).strip() for k in ('Nombres','Apellidos')).strip()
+        if name and len(name)<=100:db().execute('UPDATE users SET name=? WHERE id=?',(name,g.user['id']))
+        for key,column in [('Nacionalidad','nationality'),('Domicilio','address'),('Fecha de nacimiento','birth_info')]:
+            value=str(details.get(key,'')).strip()
+            if value and len(value)<=250:db().execute('UPDATE users SET '+column+'=? WHERE id=?',(value,g.user['id']))
+        nat=str(details.get('Nacionalidad','')).strip()
+        if nat and len(nat)<=100:
+            existing=one('SELECT birthplace FROM users WHERE id=?',(g.user['id'],))
+            if existing and not (existing.get('birthplace') or '').strip():
+                cities={'Chile':'Santiago, Chile','Venezuela':'Caracas, Venezuela','Perú':'Lima, Perú','Colombia':'Bogotá, Colombia','Argentina':'Buenos Aires, Argentina','Bolivia':'La Paz, Bolivia','Ecuador':'Quito, Ecuador','Brasil':'Brasilia, Brasil','Haití':'Puerto Príncipe, Haití','México':'Ciudad de México, México','España':'Madrid, España','Estados Unidos':'Washington D. C., Estados Unidos','Italia':'Roma, Italia','Francia':'París, Francia','Alemania':'Berlín, Alemania'}
+                db().execute('UPDATE users SET birthplace=? WHERE id=?',(cities.get(nat,f'Registro de origen ({nat})')[:250],g.user['id']))
     cur=db().execute('INSERT INTO requests(user_id,type_id,status,description,details,created,updated) VALUES(?,?,?,?,?,?,?)',(g.user['id'],typ,'Recibida',desc,dumps(d.get('details',{})),now(),now()));rid=cur.lastrowid
     folio=f'SOL-{datetime.now().year}-{rid:04}';db().execute('UPDATE requests SET folio=? WHERE id=?',(folio,rid));event(rid,'Recibida','Solicitud recibida. Puedes seguir su estado desde este portal.')
     notify(g.user['id'],'Solicitud recibida',f'Tu folio es {folio}.',f'/solicitudes/{rid}')
@@ -289,6 +306,22 @@ def upload(rid):
     if not r:return fail('Solicitud no encontrada.',404)
     if r['status'] in ('Resuelta','Cerrada','Rechazada'):return fail('Este expediente no admite nuevos antecedentes.',409)
     d=request.get_json(silent=True) or {};name=Path(str(d.get('name','documento'))).name[:160]
+    if 'parts' in d:
+        parts=d['parts']
+        if r['type_id']!='vigencia-rm' or d.get('requirement')!='Documento de identidad' or not isinstance(parts,list) or not 1<=len(parts)<=2:return fail('La cédula admite uno o dos archivos.')
+        try:
+            import pymupdf
+            merged=pymupdf.open()
+            for part in parts:
+                content=base64.b64decode(part['content'],validate=True)
+                if not content or len(content)>5*1024*1024:raise ValueError()
+                source=pymupdf.open(stream=content)
+                if source.is_encrypted or source.page_count>10:raise ValueError()
+                if not source.is_pdf:source=pymupdf.open('pdf',source.convert_to_pdf())
+                merged.insert_pdf(source)
+            d={**d,'name':'Cedula-anverso-y-reverso.pdf','content':base64.b64encode(merged.tobytes()).decode()}
+            name=d['name']
+        except Exception:return fail('No se pudieron unir las caras de la cédula. Usa PDF, PNG o JPG válidos, de hasta 5 MB en total.')
     try:raw=base64.b64decode(d.get('content',''),validate=True)
     except Exception:return fail('No se pudo leer el archivo.')
     if not raw or len(raw)>5*1024*1024:return fail('El archivo debe tener entre 1 byte y 5 MB.')
@@ -313,7 +346,7 @@ def upload(rid):
     db().execute('UPDATE documents SET superseded=1 WHERE request_id=? AND requirement=? AND superseded=0',(rid,requirement))
     cur=db().execute('INSERT INTO documents(request_id,name,path,mime,size,created,requirement,origin,origin_note) VALUES(?,?,?,?,?,?,?,?,?)',(rid,name,path,mime,len(raw),now(),requirement,origin,origin_note))
     event(rid,r['status'],f'Antecedente incorporado: {name}.')
-    if document_ai_enabled():
+    if r["type_id"]!="vigencia-rm" and document_ai_enabled():
         result=run_document_review(raw,mime,requirement,r)
         if result:
             result['created']=now()
@@ -400,7 +433,7 @@ def kiosk():
     if not a:return fail('Código no encontrado. Revisa tu comprobante de cita.',404)
     v=one('SELECT * FROM visits WHERE appointment_id=?',(a['id'],))
     if action=='arrival':
-        if a['date']!=str(datetime.now(ZoneInfo('America/Santiago')).date()):return fail('La llegada solo puede registrarse el día de la cita. Usa CITA-1002 para probar una cita de hoy.',409)
+        if a['date']<str(datetime.now(ZoneInfo('America/Santiago')).date()):return fail('La cita ya venció. Usa CITA-1002 o una cita vigente.',409)
         if a['status']!='Confirmada':return fail('La cita debe estar confirmada y sin ingreso previo.',409)
         ticket=f"A-{a['id']:03}";db().execute('INSERT INTO visits(appointment_id,ticket,entered) VALUES(?,?,?)',(a['id'],ticket,now()));db().execute("UPDATE appointments SET status='Presente' WHERE id=?",(a['id'],))
         a['status']='Presente';v={'ticket':ticket,'entered':now(),'exited':None}
@@ -467,9 +500,9 @@ def notify_missing_document(rid):
     existing=one('SELECT id FROM notifications WHERE user_id=? AND title=? AND body=? AND target=? AND read=0 ORDER BY id DESC',(r['user_id'],title,body,target))
     if existing:return jsonify(ok=True,duplicate=True,notification_id=existing['id'],portal='registrado')
     nid=notify(r['user_id'],title,body,target)
-    owner=one('SELECT email,phone FROM users WHERE id=?',(r['user_id'],))
+    owner=one('SELECT notification_email,email,phone FROM users WHERE id=?',(r['user_id'],))
     channels={}
-    for channel,contact in [('email',owner['email']),('whatsapp',owner['phone'])]:
+    for channel,contact in [('email',owner['notification_email'] or owner['email']),('whatsapp',owner['phone'])]:
         status='pending_configuration' if contact else 'no_contact'
         db().execute('INSERT INTO notification_deliveries(notification_id,channel,status,created) VALUES(?,?,?,?)',(nid,channel,status,now()))
         channels[channel]=status
@@ -558,4 +591,16 @@ from citizen_assistant import install as install_citizen_assistant
 install_citizen_assistant(globals())
 from support import install as install_support
 install_support(globals())
+from vigencia_rm import install as install_vigencia_rm
+install_vigencia_rm(globals())
+from presencial_flow import install as install_presencial_flow
+install_presencial_flow(globals())
+from viajes import install as install_viajes
+install_viajes(globals())
+from outbound import install as install_outbound
+install_outbound(globals())
+from admin_portal import install as install_admin_portal
+install_admin_portal(globals())
+from admin_impact import install as install_admin_impact
+install_admin_impact(globals())
 if __name__=='__main__':app.run(host=os.environ.get('HOST','127.0.0.1'),port=int(os.environ.get('PORT','8080')),debug=False)

@@ -86,7 +86,7 @@ def install(ctx):
             uid=u['id']
         elif re.fullmatch(r'CITA-[0-9A-F]{4,12}',identifier):
             a=one('SELECT * FROM appointments WHERE code=? OR id IN (SELECT appointment_id FROM appointment_code_aliases WHERE code=?)',(identifier,identifier))
-            if not a or a['date']!=now()[:10] or a['status'] not in ('Confirmada','Presente','En atención'):return fail('El código no corresponde a una cita confirmada para hoy.',409)
+            if not a or a['date']<now()[:10] or a['status'] not in ('Confirmada','Presente','En atención'):return fail('El código no corresponde a una cita confirmada vigente.',409)
             uid=a['user_id']
         else:return fail('Ingresa RUN sin puntos y con guion, o código CITA-XXXX.')
         if a and a['status'] in ('Presente','En atención'):
@@ -119,7 +119,7 @@ def install(ctx):
         aid=grant['aid']
         if aid:
             a=one('SELECT * FROM appointments WHERE id=?',(aid,))
-            if not a or a['status']!='Confirmada' or a['date']!=now()[:10]:return fail('La cita cambió. Comienza de nuevo o solicita ayuda.',409)
+            if not a or a['status']!='Confirmada' or a['date']<now()[:10]:return fail('La cita cambió. Comienza de nuevo o solicita ayuda.',409)
             db().execute("UPDATE appointments SET status='Presente' WHERE id=?",(aid,))
         else:
             aid=db().execute('INSERT INTO appointments(user_id,date,time,office,status,code,reason) VALUES(?,?,?,?,?,?,?)',(uid,now()[:10],now()[11:16],'Recepción presencial','Presente','CITA-'+secrets.token_hex(4).upper(),'Llegada sin cita desde tótem')).lastrowid
